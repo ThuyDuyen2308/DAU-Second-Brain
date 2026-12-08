@@ -71,7 +71,6 @@ export async function hybridRetrieveChunks(
 
   for (const kc of keywordChunks) {
     const key = `${kc.documentId}_p${kc.pageNumber}`;
-    const normKw = (kc.relevanceScore / maxKw) * 100;
     chunkMap.set(key, {
       chunk: kc,
       keywordScore: kc.relevanceScore,

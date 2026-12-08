@@ -71,12 +71,45 @@ export async function runRagPipeline(rawQuestion: string): Promise<AskResponse> 
     };
   }
 
+  // 5b. Kiểm tra tình trạng hiệu lực của các nguồn tìm được
+  const NON_ACTIVE = new Set(["expired", "replaced", "deadline_passed"]);
+  const activeCount = chunks.filter((c) => c.effectiveStatus === "active").length;
+  const expiredCount = chunks.filter(
+    (c) => c.effectiveStatus && NON_ACTIVE.has(c.effectiveStatus)
+  ).length;
+
+  // Xây dựng cảnh báo nếu không có chunk active nào
+  let validityWarning = "";
+  if (activeCount === 0 && expiredCount > 0) {
+    const expiredTitles = [
+      ...new Set(
+        chunks
+          .filter((c) => c.effectiveStatus && NON_ACTIVE.has(c.effectiveStatus))
+          .map((c) => c.title)
+      ),
+    ]
+      .slice(0, 2)
+      .join(", ");
+    validityWarning =
+      `⚠️ **Lưu ý quan trọng:** Thông tin dưới đây được trích từ văn bản có thể đã **hết hiệu lực hoặc bị thay thế** (${expiredTitles}). ` +
+      `Đây **không phải** quy định hiện hành. Vui lòng kiểm tra văn bản mới nhất từ nhà trường trước khi áp dụng.\n\n`;
+  } else if (activeCount === 0 && expiredCount === 0) {
+    // Tất cả unverified
+    validityWarning =
+      `⚠️ **Lưu ý:** Tình trạng hiệu lực của văn bản nguồn chưa được Admin xác minh. ` +
+      `Thông tin có thể cần được kiểm tra lại trước khi áp dụng.\n\n`;
+  }
+
   // 6. Xây dựng context và gọi AI Model
   const context = buildContextFromChunks(chunks);
   const aiResult = await callAIModel(rawQuestion, context, chunks, sources);
 
+  const finalAnswer = validityWarning
+    ? validityWarning + aiResult.answer
+    : aiResult.answer;
+
   return {
-    answer: aiResult.answer,
+    answer: finalAnswer,
     sources: sources,
     relevantDocumentsFound: sources.length,
     modelUsed: `${aiResult.modelUsed} (${isHybrid ? "Hybrid Retrieval" : "Keyword Fallback"})`,

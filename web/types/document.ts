@@ -13,7 +13,7 @@ export interface DocumentMetadata {
     score?: number;
     label?: string;
     warnings?: string[];
-    metrics?: Record<string, any>;
+    metrics?: Record<string, unknown>;
   };
 }
 
@@ -34,6 +34,7 @@ export type EffectiveStatus =
   | "unknown";
 
 export interface StatusHistoryEntry {
+  action?: "VERIFIED" | "STATUS_CHANGED" | string;
   previous_status: string;
   new_status: string;
   changed_by: string;

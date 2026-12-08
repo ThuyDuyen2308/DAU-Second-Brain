@@ -3,7 +3,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import AdminConfirmDialog from "@/components/admin/AdminConfirmDialog";
 import AdminToast from "@/components/admin/AdminToast";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -20,6 +20,7 @@ export default function AdminDocumentsClient({
   categoryStats = [],
 }: AdminDocumentsClientProps) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const initialTab = searchParams.get("tab") === "categories" ? "categories" : "documents";
   const statusParam = searchParams.get("status") || "all";
 
@@ -30,6 +31,7 @@ export default function AdminDocumentsClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedEffectiveStatus, setSelectedEffectiveStatus] = useState(statusParam);
+  const [selectedVerificationStatus, setSelectedVerificationStatus] = useState<"all" | "verified" | "unverified">("all");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -54,12 +56,13 @@ export default function AdminDocumentsClient({
   const [newCatName, setNewCatName] = useState("");
 
   useEffect(() => {
-    if (searchParams.get("tab") === "categories") {
-      setActiveMainTab("categories");
-    }
+    const tab = searchParams.get("tab");
     const st = searchParams.get("status");
-    if (st) {
-      setSelectedEffectiveStatus(st);
+    if (tab === "categories" || st) {
+      queueMicrotask(() => {
+        if (tab === "categories") setActiveMainTab("categories");
+        if (st) setSelectedEffectiveStatus(st);
+      });
     }
   }, [searchParams]);
 
@@ -97,9 +100,16 @@ export default function AdminDocumentsClient({
         }
       }
 
-      return matchQuery && matchCategory && matchEffective;
+      let matchVerification = true;
+      if (selectedVerificationStatus === "verified") {
+        matchVerification = doc.is_verified === true;
+      } else if (selectedVerificationStatus === "unverified") {
+        matchVerification = !doc.is_verified;
+      }
+
+      return matchQuery && matchCategory && matchEffective && matchVerification;
     });
-  }, [docsList, searchQuery, selectedCategory, selectedEffectiveStatus]);
+  }, [docsList, searchQuery, selectedCategory, selectedEffectiveStatus, selectedVerificationStatus]);
 
   // Mở modal xác minh
   const openValidityModal = (doc: Document) => {
@@ -145,6 +155,7 @@ export default function AdminDocumentsClient({
         `Đã xác minh và cập nhật tình trạng cho "${editingValidityDoc.title}".`
       );
       setEditingValidityDoc(null);
+      router.refresh();
     } catch (err: any) {
       setToastMessage(`Lỗi: ${err.message}`);
     } finally {
@@ -235,6 +246,7 @@ export default function AdminDocumentsClient({
         setToastMessage(
           `✓ Hoàn tất xác minh: ${data.verifiedCount} thành công${data.failedCount > 0 ? `, ${data.failedCount} lỗi` : ""}.`
         );
+        router.refresh();
       } else {
         alert("Xác minh thất bại: " + (data.error || "Lỗi không xác định"));
       }
@@ -248,9 +260,9 @@ export default function AdminDocumentsClient({
   const totalPages = documents.reduce((acc, d) => acc + (d.total_pages || 1), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="flex-1 min-h-0 flex flex-col gap-5 lg:overflow-hidden">
       {/* 1. Header Trang & Tab chuyển đổi Kho văn bản / Danh mục */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
             Quản lý tài liệu &amp; Danh mục tri thức
@@ -306,12 +318,12 @@ export default function AdminDocumentsClient({
 
       {/* 2. NỘI DUNG TAB 1: KHO VĂN BẢN */}
       {activeTab === "documents" && (
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 flex flex-col gap-4">
           {/* Thanh tìm kiếm & Bộ lọc */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          <div className="shrink-0 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
               {/* Ô tìm kiếm */}
-              <div className="sm:col-span-6 relative">
+              <div className="sm:col-span-5 relative">
                 <input
                   type="text"
                   value={searchQuery}
@@ -354,19 +366,32 @@ export default function AdminDocumentsClient({
                 </select>
               </div>
 
-              {/* Lọc hiệu lực */}
-              <div className="sm:col-span-3">
+              {/* Lọc hiệu lực pháp lý */}
+              <div className="sm:col-span-2">
                 <select
                   value={selectedEffectiveStatus}
                   onChange={(e) => setSelectedEffectiveStatus(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
                 >
-                  <option value="all">Tất cả trạng thái hiệu lực</option>
+                  <option value="all">Tất cả hiệu lực</option>
                   <option value="active">🟢 Còn hiệu lực</option>
-                  <option value="deadline_passed">🔵 Hết thời hạn thực hiện</option>
+                  <option value="deadline_passed">🔵 Hết thời hạn</option>
                   <option value="expired">🔴 Hết hiệu lực</option>
-                  <option value="replaced">⚪ Đã bị thay thế</option>
-                  <option value="unverified">🟡 Chưa xác minh</option>
+                  <option value="replaced">⚪ Đã thay thế</option>
+                  <option value="unverified">🟡 Chưa rõ hiệu lực</option>
+                </select>
+              </div>
+
+              {/* Lọc kiểm duyệt Admin */}
+              <div className="sm:col-span-2">
+                <select
+                  value={selectedVerificationStatus}
+                  onChange={(e) => setSelectedVerificationStatus(e.target.value as any)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                >
+                  <option value="all">Tất cả kiểm duyệt</option>
+                  <option value="verified">✓ Đã xác minh</option>
+                  <option value="unverified">⏳ Chờ xác minh</option>
                 </select>
               </div>
             </div>
@@ -376,13 +401,14 @@ export default function AdminDocumentsClient({
               <span>
                 Hiển thị <strong>{filteredDocs.length}</strong> / {docsList.length} văn bản • Tổng số trang: <strong>{totalPages}</strong>
               </span>
-              {(searchQuery || selectedCategory !== "all" || selectedEffectiveStatus !== "all") && (
+              {(searchQuery || selectedCategory !== "all" || selectedEffectiveStatus !== "all" || selectedVerificationStatus !== "all") && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery("");
                     setSelectedCategory("all");
                     setSelectedEffectiveStatus("all");
+                    setSelectedVerificationStatus("all");
                   }}
                   className="text-blue-600 hover:underline cursor-pointer font-semibold"
                 >
@@ -394,7 +420,7 @@ export default function AdminDocumentsClient({
 
           {/* Bulk Actions Bar — hiện khi có văn bản được chọn */}
           {bulkSelectedIds.size > 0 && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs mb-1">
+            <div className="shrink-0 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
               <span className="text-blue-900 font-medium">
                 Đã chọn <strong className="font-bold text-blue-700">{bulkSelectedIds.size}</strong> văn bản
               </span>
@@ -420,7 +446,7 @@ export default function AdminDocumentsClient({
           )}
 
           {/* Bảng danh sách văn bản */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex-1 min-h-0 flex flex-col">
             {filteredDocs.length === 0 ? (
               <AdminEmptyState
                 title="Không tìm thấy văn bản phù hợp"
@@ -433,9 +459,9 @@ export default function AdminDocumentsClient({
                 }}
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="flex-1 min-h-0 max-h-[65vh] lg:max-h-none overflow-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                  <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="py-3 px-3 w-8">
                         <input
@@ -481,7 +507,7 @@ export default function AdminDocumentsClient({
                             </span>
                             <span>•</span>
                             <span className="text-slate-400">ID: {doc.id}</span>
-                            {doc.is_verified && (
+                            {doc.is_verified ? (
                               <>
                                 <span>•</span>
                                 <span
@@ -489,6 +515,16 @@ export default function AdminDocumentsClient({
                                   title={`Đã xác minh bởi: ${(doc as any).verified_by || "Admin"}`}
                                 >
                                   ✓ Đã xác minh
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span>•</span>
+                                <span
+                                  className="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full"
+                                  title="Tài liệu chưa được Admin kiểm tra và duyệt thủ công"
+                                >
+                                  Chờ xác minh
                                 </span>
                               </>
                             )}
@@ -562,8 +598,8 @@ export default function AdminDocumentsClient({
 
       {/* 3. NỘI DUNG TAB 2: DANH MỤC TRI THỨC (TÍCH HỢP) */}
       {activeTab === "categories" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <div className="flex-1 min-h-0 flex flex-col gap-4">
+          <div className="shrink-0 flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 Danh mục tri thức đã chuẩn hóa ({customCategories.length} nhóm)
@@ -581,7 +617,7 @@ export default function AdminDocumentsClient({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 content-start pr-1">
             {customCategories.map((cat) => (
               <div
                 key={cat.name}
@@ -674,6 +710,42 @@ export default function AdminDocumentsClient({
               )}
             </div>
 
+            {/* Kiểm tra điều kiện nghiệp vụ và cảnh báo chất lượng */}
+            {(() => {
+              const docContentLen = (editingValidityDoc.content || "").trim().length ||
+                (Array.isArray(editingValidityDoc.pages)
+                  ? editingValidityDoc.pages.reduce((acc, p) => acc + (p.cleaned_text || p.raw_text || "").trim().length, 0)
+                  : 0);
+              const isEligible = docContentLen >= 20;
+
+              return (
+                <div className="space-y-2">
+                  {!isEligible && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start gap-2">
+                      <span className="text-base leading-none">⛔</span>
+                      <div>
+                        <strong className="font-bold">Không đủ điều kiện xác minh:</strong> Tài liệu thiếu nội dung bóc tách hoặc nội dung quá ngắn ({docContentLen} ký tự). Không thể xác minh tài liệu rỗng.
+                      </div>
+                    </div>
+                  )}
+
+                  {!editingValidityDoc.document_number && (
+                    <div className="p-2.5 bg-blue-50/70 border border-blue-200/60 rounded-xl text-blue-800 text-[11px] flex items-center gap-1.5">
+                      <span>ℹ️</span>
+                      <span>Văn bản không có số hiệu chính thức (hợp lệ đối với thông báo, hướng dẫn, thư mời).</span>
+                    </div>
+                  )}
+
+                  {!editingValidityDoc.source_url && !editingValidityDoc.source_file && (
+                    <div className="p-2.5 bg-amber-50/70 border border-amber-200/60 rounded-xl text-amber-800 text-[11px] flex items-center gap-1.5">
+                      <span>⚠️</span>
+                      <span>Tài liệu thiếu liên kết nguồn (source_url) hoặc file gốc. Admin cần kiểm tra kỹ căn cứ pháp lý.</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Form chỉnh sửa của Admin */}
             <form onSubmit={handleSaveValidity} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -691,7 +763,7 @@ export default function AdminDocumentsClient({
                     <option value="deadline_passed">🔵 Hết thời hạn thực hiện (Deadline Passed)</option>
                     <option value="expired">🔴 Hết hiệu lực (Expired)</option>
                     <option value="replaced">⚪ Đã bị thay thế (Replaced)</option>
-                    <option value="unverified">🟡 Chưa xác minh (Unverified)</option>
+                    <option value="unverified">🟡 Chưa rõ hiệu lực (Unverified / Unknown)</option>
                   </select>
                 </div>
 
@@ -790,8 +862,17 @@ export default function AdminDocumentsClient({
                     {editingValidityDoc.status_history.map((h, hIdx) => (
                       <div key={hIdx} className="p-1.5 bg-slate-100 rounded-lg">
                         <strong>{h.changed_at.slice(0, 19).replace("T", " ")}</strong> • Bởi:{" "}
-                        <span className="text-blue-700">{h.changed_by}</span> • {h.previous_status} ➔{" "}
-                        <span className="font-bold text-slate-900">{h.new_status}</span>
+                        <span className="text-blue-700">{h.changed_by}</span> •{" "}
+                        {h.previous_status === h.new_status ? (
+                          <span className="font-bold text-teal-700">
+                            [Xác minh] Giữ nguyên hiệu lực: {h.new_status}
+                          </span>
+                        ) : (
+                          <span>
+                            [Đổi hiệu lực] {h.previous_status} ➔{" "}
+                            <span className="font-bold text-slate-900">{h.new_status}</span>
+                          </span>
+                        )}
                         {h.note && <span className="block text-slate-500">Ghi chú: {h.note}</span>}
                       </div>
                     ))}
@@ -808,13 +889,23 @@ export default function AdminDocumentsClient({
                 >
                   Hủy
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSavingStatus}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isSavingStatus ? "Đang lưu..." : "✓ Xác nhận & Lưu hiệu lực"}
-                </button>
+                {(() => {
+                  const docContentLen = (editingValidityDoc.content || "").trim().length ||
+                    (Array.isArray(editingValidityDoc.pages)
+                      ? editingValidityDoc.pages.reduce((acc, p) => acc + (p.cleaned_text || p.raw_text || "").trim().length, 0)
+                      : 0);
+                  const isEligible = docContentLen >= 20;
+
+                  return (
+                    <button
+                      type="submit"
+                      disabled={isSavingStatus || !isEligible}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isSavingStatus ? "Đang lưu..." : !isEligible ? "⛔ Không đủ điều kiện" : "✓ Xác nhận & Lưu hiệu lực"}
+                    </button>
+                  );
+                })()}
               </div>
             </form>
           </div>
@@ -824,7 +915,7 @@ export default function AdminDocumentsClient({
       {/* Modal Thêm Danh Mục Mới */}
       {showAddCatModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <h4 className="text-base font-bold text-slate-900">Thêm danh mục mới</h4>
             <form onSubmit={handleAddCategory} className="space-y-4">
               <div>

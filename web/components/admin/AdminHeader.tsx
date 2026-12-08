@@ -5,6 +5,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AuthUser } from "@/lib/auth/types";
+import { adminFetch } from "@/lib/auth/adminFetch";
 
 interface AdminHeaderProps {
   onMenuToggle: () => void;
@@ -16,8 +17,8 @@ export default function AdminHeader({ onMenuToggle }: AdminHeaderProps) {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
-    // Tải thông tin session thật từ API server-side
-    fetch("/api/auth/me")
+    // Tải thông tin session thật của Admin từ API server-side
+    adminFetch("/api/auth/me?scope=admin")
       .then((res) => res.json())
       .then((data) => {
         if (data.authenticated && data.user) {
@@ -41,8 +42,8 @@ export default function AdminHeader({ onMenuToggle }: AdminHeaderProps) {
     return "Quản trị";
   };
 
-  const displayName = currentUser?.name || "Admin DAU";
-  const displayEmail = currentUser?.email || "admin@dau.edu.vn";
+  const displayName = currentUser?.name || "Quản trị viên";
+  const displayEmail = currentUser?.email || "";
   const initials = displayName
     .split(" ")
     .map((n) => n[0])
@@ -51,7 +52,7 @@ export default function AdminHeader({ onMenuToggle }: AdminHeaderProps) {
     .toUpperCase() || "AD";
 
   return (
-    <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="shrink-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8">
       {/* Left: Mobile menu toggle & Breadcrumbs */}
       <div className="flex items-center gap-3">
         <button

@@ -1,7 +1,7 @@
 // web/components/chat/ChatInterface.tsx
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import { Conversation, ChatMessage, AskResponse } from "@/types/ask";
 import {
@@ -21,7 +21,6 @@ export default function ChatInterface() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
 
   // Modals state
   const [renameState, setRenameState] = useState<{ id: string; title: string } | null>(null);
@@ -54,8 +53,6 @@ export default function ChatInterface() {
         console.warn("Lỗi kiểm tra phiên làm việc:", err);
         const loaded = loadConversations();
         setConversations(loaded);
-      } finally {
-        setAuthChecked(true);
       }
     }
 
@@ -63,8 +60,14 @@ export default function ChatInterface() {
   }, []);
 
   // Cuộc trò chuyện hiện tại
-  const activeConversation = conversations.find((c) => c.id === activeId) || null;
-  const currentMessages = activeConversation ? activeConversation.messages : [];
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeId) || null,
+    [conversations, activeId]
+  );
+  const currentMessages = useMemo(
+    () => activeConversation?.messages ?? [],
+    [activeConversation]
+  );
 
   // Tự động cuộn xuống cuối tin nhắn mới
   useEffect(() => {
@@ -185,9 +188,9 @@ export default function ChatInterface() {
             return c;
           })
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Lỗi gửi tin nhắn:", err);
-        setErrorMsg(err.message || "Không thể kết nối đến máy chủ tra cứu DAU.");
+        setErrorMsg(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ tra cứu DAU.");
       } finally {
         setLoading(false);
       }
@@ -268,9 +271,9 @@ export default function ChatInterface() {
 
       setConversations(finalConvs);
       saveConversations(finalConvs);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Lỗi hỏi đáp RAG:", err);
-      setErrorMsg(err.message || "Không thể kết nối đến máy chủ tra cứu DAU.");
+      setErrorMsg(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ tra cứu DAU.");
     } finally {
       setLoading(false);
     }
@@ -325,7 +328,7 @@ export default function ChatInterface() {
   };
 
   return (
-    <div className="h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900 overflow-hidden">
+    <div className="h-dvh bg-[#F8FAFC] flex flex-col font-sans text-slate-900 overflow-hidden">
       {/* Sidebar Lịch sử Chat */}
       <ChatSidebar
         conversations={conversations}
@@ -341,9 +344,9 @@ export default function ChatInterface() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0 h-full overflow-hidden">
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
         {/* Single Unified Header */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 h-14 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
+        <header className="shrink-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 h-14 flex items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -424,10 +427,10 @@ export default function ChatInterface() {
         </header>
 
         {/* Chat Body */}
-        <main className="flex-1 overflow-y-auto flex flex-col relative">
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
           {currentMessages.length === 0 ? (
             /* TRẠNG THÁI BAN ĐẦU KHÔNG CÓ TIN NHẮN (Empty State) */
-            <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 max-w-3xl mx-auto w-full text-center">
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center p-4 sm:p-8 max-w-3xl mx-auto w-full text-center">
               <div className="w-16 h-16 rounded-3xl bg-blue-600 text-white flex items-center justify-center font-black text-2xl shadow-md mb-4 animate-in zoom-in-95 duration-200">
                 D
               </div>
@@ -489,8 +492,8 @@ export default function ChatInterface() {
             </div>
           ) : (
             /* KHU VỰC CHAT KHI ĐÃ BẮT ĐẦU CUỘC TRÒ CHUYỆN */
-            <div className="flex-1 overflow-y-auto pb-32">
-              {currentMessages.map((msg) => (
+            <div className="flex-1 min-h-0 overflow-y-auto py-2">
+              {currentMessages.map((msg: ChatMessage) => (
                 <ChatMessageItem key={msg.id} message={msg} />
               ))}
 
@@ -537,7 +540,7 @@ export default function ChatInterface() {
 
           {/* Ô Nhập Câu Hỏi Cố Định Ở Đáy Khi Đã Có Tin Nhắn */}
           {currentMessages.length > 0 && (
-            <div className="sticky bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3 sm:p-4 z-10">
+            <div className="shrink-0 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3 sm:p-4 z-10">
               <div className="max-w-3xl mx-auto">
                 <div className="bg-white rounded-2xl border border-slate-300 shadow-lg p-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 transition-all flex items-end gap-2">
                   <textarea
@@ -613,7 +616,7 @@ export default function ChatInterface() {
           <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 border border-slate-200 animate-in zoom-in-95">
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">Xóa cuộc trò chuyện?</h3>
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              Nội dung cuộc trò chuyện <span className="font-bold text-slate-800">"{deleteState.title}"</span> sẽ bị xóa khỏi lịch sử của bạn.
+              Nội dung cuộc trò chuyện <span className="font-bold text-slate-800">&ldquo;{deleteState.title}&rdquo;</span> sẽ bị xóa khỏi lịch sử của bạn.
             </p>
             <div className="flex justify-end gap-2">
               <button

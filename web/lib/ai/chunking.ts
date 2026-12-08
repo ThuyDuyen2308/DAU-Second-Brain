@@ -20,7 +20,7 @@ export function chunkPageText(
   pageNumber: number,
   pageText: string,
   maxChunkSize = 750,
-  overlap = 100
+  _overlap = 100
 ): TextChunk[] {
   const clean = pageText.trim();
   if (!clean) return [];

@@ -80,16 +80,21 @@ model Message {
 }
 
 model PasswordResetToken {
-  id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  otpHash     String?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([tokenHash])
   @@map("password_reset_tokens")
 }
 
@@ -180,4 +185,23 @@ model CrawlJob {
   @@index([status])
   @@index([createdAt])
   @@map("crawl_jobs")
+}
+
+/// Nhật ký mỗi câu hỏi được gửi qua /api/ask (không gắn conversation)
+model QueryLog {
+  id             String   @id @default(cuid())
+  question       String   @db.Text
+  answer         String   @db.Text
+  sourcesCount   Int      @default(0)
+  modelUsed      String?
+  /// "success" | "rejected" | "error"
+  status         String   @default("success")
+  /// IP hoặc user agent rút gọn (tuỳ chọn, để trống nếu ẩn danh)
+  clientHint     String?
+  durationMs     Int?     // Thời gian xử lý tính bằng ms
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([status])
+  @@map("query_logs")
 }

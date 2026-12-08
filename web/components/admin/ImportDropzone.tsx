@@ -155,8 +155,8 @@ export default function ImportDropzone({ onUploadSuccess }: ImportDropzoneProps)
       // Xóa các file đã xử lý thành công khỏi danh sách chọn
       setSelectedFiles([]);
       onUploadSuccess();
-    } catch (err: any) {
-      setErrorMessage(err.message || "Đã xảy ra lỗi không xác định khi upload.");
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Đã xảy ra lỗi không xác định khi upload.");
     } finally {
       setUploading(false);
     }
@@ -193,7 +193,7 @@ export default function ImportDropzone({ onUploadSuccess }: ImportDropzoneProps)
         <input
           ref={folderInputRef}
           type="file"
-          // @ts-ignore
+          // @ts-expect-error webkitdirectory is a non-standard browser attribute
           webkitdirectory=""
           directory=""
           multiple
@@ -294,7 +294,7 @@ export default function ImportDropzone({ onUploadSuccess }: ImportDropzoneProps)
 
           {hasInvalidFiles && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800">
-              ⚠️ Có một số file bị cảnh báo (file .doc cũ cần chuyển sang .docx, hoặc vượt quá 20MB). Các file này sẽ tự động bị bỏ qua khi bấm "Bắt đầu import".
+              ⚠️ Có một số file bị cảnh báo (file .doc cũ cần chuyển sang .docx, hoặc vượt quá 20MB). Các file này sẽ tự động bị bỏ qua khi bấm &quot;Bắt đầu import&quot;.
             </div>
           )}
 

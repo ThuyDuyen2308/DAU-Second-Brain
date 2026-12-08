@@ -45,7 +45,7 @@ def get_env_or_default(key: str, default: str) -> str:
     return os.environ.get(key) or env_vars.get(key) or default
 
 BASE_URL = "https://sinhvien.dau.edu.vn"
-CRAWLER_SOURCE_URL = get_env_or_default("DAU_CRAWLER_SOURCE_URL", get_env_or_default("CRAWLER_SOURCE_URL", f"{BASE_URL}/sinh-vien/dm-tin/thong-bao.html"))
+CRAWLER_SOURCE_URL = get_env_or_default("DAU_CRAWLER_SOURCE_URL", get_env_or_default("CRAWLER_SOURCE_URL", f"{BASE_URL}/sinh-vien-tin-tuc-thong-bao.html"))
 ANNOUNCEMENTS_URL = CRAWLER_SOURCE_URL
 LOGIN_URL = f"{BASE_URL}/sinh-vien-dang-nhap.html"
 

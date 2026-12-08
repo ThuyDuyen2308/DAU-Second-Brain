@@ -100,6 +100,23 @@ export async function POST(req: NextRequest) {
     // Tạo Session Token có chữ ký HMAC an toàn server-side
     const token = await createSessionToken(authenticatedUser);
 
+    // Lưu bản ghi phiên vào database để hỗ trợ kiểm soát thu hồi phiên (Session Revocation)
+    if (authenticatedUser.id !== "dau_admin_01" && authenticatedUser.id !== "dau_student_01") {
+      try {
+        const crypto = require("crypto");
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+        await prisma.session.create({
+          data: {
+            userId: authenticatedUser.id,
+            tokenHash,
+            expiresAt: new Date(Date.now() + AUTH_CONFIG.sessionMaxAge * 1000),
+          },
+        });
+      } catch (sessError) {
+        console.warn("[Login API] Không thể lưu session vào database:", sessError);
+      }
+    }
+
     const response = NextResponse.json(
       {
         success: true,
@@ -112,23 +129,22 @@ export async function POST(req: NextRequest) {
       { status: 200 }
     );
 
-    // Thiết lập HTTP-Only Cookie cho Session chung (được dùng bởi trang người dùng/sinh viên)
-    response.cookies.set({
-      name: AUTH_CONFIG.cookieName,
-      value: token,
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: AUTH_CONFIG.sessionMaxAge,
-    });
-
-    // Nếu tài khoản là Admin, thiết lập thêm cookie admin riêng biệt (dau_admin_session).
-    // Khi tài khoản Sinh viên đăng nhập ở tab khác, cookie dau_admin_session KHÔNG bị xóa,
-    // nhờ đó tab Admin và tab Sinh viên có thể chạy đồng thời 100% độc lập.
+    // Phân tách cookie riêng biệt theo vai trò:
+    // - Tài khoản Admin: Thiết lập cookie dau_admin_session, không ghi đè dau_session của sinh viên
+    // - Tài khoản Sinh viên: Thiết lập cookie dau_session, không ghi đè dau_admin_session của quản trị viên
     if (authenticatedUser.role === "admin") {
       response.cookies.set({
         name: AUTH_CONFIG.adminCookieName,
+        value: token,
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: AUTH_CONFIG.sessionMaxAge,
+      });
+    } else {
+      response.cookies.set({
+        name: AUTH_CONFIG.cookieName,
         value: token,
         httpOnly: true,
         sameSite: "lax",

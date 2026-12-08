@@ -67,7 +67,7 @@ export default function AdminLayout({
         .catch(() => setSessionReady(true)); // Lỗi mạng: cho vào và để middleware xử lý
     } else {
       // Không có token trong sessionStorage — vẫn cho vào (middleware/cookie còn xử lý)
-      setSessionReady(true);
+      queueMicrotask(() => setSessionReady(true));
     }
 
     return () => {
@@ -78,22 +78,24 @@ export default function AdminLayout({
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
+    <div className="h-dvh overflow-hidden bg-[#F8FAFC] flex">
       {/* Sidebar (fixed desktop + drawer mobile) */}
       <AdminSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0 min-h-0 h-full">
         {/* Top Header */}
         <AdminHeader onMenuToggle={() => setSidebarOpen(!sidebarOpen)} />
 
         {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {sessionReady ? children : (
-            <div className="flex items-center justify-center h-64 text-slate-400 text-sm">
-              <span className="animate-pulse">Đang xác minh phiên làm việc...</span>
-            </div>
-          )}
+        <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 flex flex-col">
+          <div className="max-w-7xl w-full mx-auto flex-1 min-h-0 flex flex-col">
+            {sessionReady ? children : (
+              <div className="flex items-center justify-center h-64 text-slate-400 text-sm">
+                <span className="animate-pulse">Đang xác minh phiên làm việc...</span>
+              </div>
+            )}
+          </div>
         </main>
       </div>
     </div>

@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
@@ -19,12 +19,6 @@ export default function LoginForm() {
   const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
   const [loading, setLoading] = useState(false);
-
-  // Ép buộc form luôn rỗng khi mount, chống Chromium/Cốc Cốc tự nạp mật khẩu đã lưu
-  useEffect(() => {
-    setEmail("");
-    setPassword("");
-  }, []);
 
   // Validate redirect path to prevent open redirect vulnerabilities
   const getSafeRedirect = (url: string | null): string | null => {
@@ -110,13 +104,7 @@ export default function LoginForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" autoComplete="off" role="presentation">
-      {/* Dummy fields để hứng cơ chế autofill của trình duyệt (Chromium/Cốc Cốc/Edge) */}
-      <div className="sr-only" aria-hidden="true" style={{ position: "absolute", left: "-9999px", opacity: 0, height: 0, width: 0, pointerEvents: "none" }}>
-        <input type="text" name="fake_username_autofill" tabIndex={-1} autoComplete="off" />
-        <input type="password" name="fake_password_autofill" tabIndex={-1} autoComplete="new-password" />
-      </div>
-
+    <form onSubmit={handleSubmit} className="space-y-5" autoComplete="off">
       {/* Banner thông báo chuyển hướng nếu yêu cầu Admin */}
       {isAdminRedirect && (
         <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 flex items-start gap-2">
@@ -140,8 +128,14 @@ export default function LoginForm() {
       <Input
         label="Email tài khoản"
         type="email"
-        name="login_user_identifier"
+        name="email"
+        id="login_email_input"
         autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-lpignore="true"
+        data-form-type="other"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="Nhập email của bạn (ví dụ: student@dau.edu.vn)"
@@ -157,8 +151,13 @@ export default function LoginForm() {
         <Input
           label="Mật khẩu"
           type={showPassword ? "text" : "password"}
-          name="login_user_credential"
+          name="password"
+          id="login_password_input"
           autoComplete="new-password"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          data-lpignore="true"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"

@@ -1,7 +1,7 @@
 // web/app/api/admin/documents/bulk-verify/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import { getDocumentById, updateDocumentValidity } from "@/lib/documents";
+import { getDocumentById, updateDocumentValidity, checkDocumentVerificationEligibility } from "@/lib/documents";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     const verifier = currentUser.email || currentUser.name || "Admin";
     let successCount = 0;
     let failCount = 0;
-    const results: Array<{ id: string; success: boolean; title?: string; error?: string }> = [];
+    const results: Array<{ id: string; success: boolean; title?: string; error?: string; warnings?: string[] }> = [];
 
     for (const id of ids) {
       try {
@@ -43,6 +43,20 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
+        // Kiểm tra điều kiện nghiệp vụ xác minh văn bản
+        const eligibility = checkDocumentVerificationEligibility(existingDoc);
+        if (!eligibility.eligible) {
+          failCount++;
+          results.push({
+            id,
+            success: false,
+            title: existingDoc.title,
+            error: eligibility.reason || "Tài liệu không đủ điều kiện xác minh",
+            warnings: eligibility.warnings,
+          });
+          continue;
+        }
+
         // Xác minh: giữ nguyên effective_status hiện tại, chỉ đánh dấu is_verified = true
         // và lưu verified_by / verified_at theo Admin đang đăng nhập
         const updatedDoc = updateDocumentValidity(id, {
@@ -50,12 +64,17 @@ export async function POST(req: NextRequest) {
           status_evidence: existingDoc.status_evidence || null,
           status_rationale: existingDoc.status_rationale || null,
           verified_by: verifier,
-          verification_note: null,
+          verification_note: "Xác minh hàng loạt bởi Admin",
         });
 
         if (updatedDoc) {
           successCount++;
-          results.push({ id, success: true, title: updatedDoc.title });
+          results.push({
+            id,
+            success: true,
+            title: updatedDoc.title,
+            warnings: eligibility.warnings,
+          });
         } else {
           failCount++;
           results.push({ id, success: false, error: "Không thể cập nhật văn bản" });

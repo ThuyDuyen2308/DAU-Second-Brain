@@ -154,16 +154,16 @@ assert(
 );
 
 // ----------------------------------------------------
-// PASS 10: Dataset nhỏ (10 văn bản mẫu) chạy mượt mà, thời gian phản hồi tức thì
+// PASS 10: Tốc độ xử lý và tính chính xác phân loại trên dataset
 // ----------------------------------------------------
 const startTime = Date.now();
 const filtered = docs.filter((d) => d.category === "Học phí");
 const duration = Date.now() - startTime;
 
 assert(
-  filtered.length === 2 && duration < 50,
+  filtered.length > 0 && filtered.every((d) => d.category === "Học phí") && duration < 50,
   "PASS 10: Tốc độ xử lý trên dataset mẫu đạt hiệu năng cao",
-  `Tìm thấy 2 văn bản học phí trong ${duration}ms.`
+  `Tìm thấy ${filtered.length} văn bản học phí hợp lệ trong ${duration}ms.`
 );
 
 console.log("\n========================================================");

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { getStorageAdapter } from "@/lib/storage";
+import { updateDocumentValidity } from "@/lib/documents";
 
 export const dynamic = "force-dynamic";
 
@@ -72,12 +73,27 @@ export async function PATCH(
     }
 
     // Cập nhật editedMetadata do Admin hiệu chỉnh
+    const meta = body.editedMetadata || body;
     const updated = await prisma.importedDocument.update({
       where: { id },
       data: {
-        editedMetadata: body.editedMetadata || body,
+        editedMetadata: meta,
       },
     });
+
+    // Nếu tài liệu đã PUBLISHED trong kho RAG (documents.json), đồng bộ ngay trạng thái hiệu lực
+    if (updated.status === "PUBLISHED" && updated.documentId && meta.effective_status) {
+      updateDocumentValidity(updated.documentId, {
+        effective_status: meta.effective_status,
+        deadline: meta.deadline !== undefined ? meta.deadline || null : undefined,
+        effective_from: meta.effective_from !== undefined ? meta.effective_from || null : undefined,
+        effective_to: meta.effective_to !== undefined ? meta.effective_to || null : undefined,
+        replaced_by: meta.replaced_by !== undefined ? meta.replaced_by || null : undefined,
+        status_evidence: meta.status_evidence !== undefined ? meta.status_evidence || null : undefined,
+        verified_by: user.email || user.name || "Admin",
+        verification_note: "Cập nhật hiệu lực từ Hàng đợi Import",
+      });
+    }
 
     return NextResponse.json({ success: true, document: updated });
   } catch (error: any) {

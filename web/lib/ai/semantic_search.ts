@@ -1,6 +1,7 @@
 import { RetrievedChunk } from "@/types/ask";
 import { cosineSimilarity, getAvailableEmbeddingProvider, IEmbeddingProvider } from "./embedding_provider";
 import { loadEmbeddingIndex } from "./embedding_cache";
+import { getAllDocuments } from "@/lib/documents";
 
 /**
  * Tìm kiếm theo ngữ nghĩa (Semantic Search) sử dụng Vector Embedding
@@ -42,6 +43,12 @@ export async function performSemanticSearch(
   // Sắp xếp tương đồng ngữ nghĩa từ cao xuống thấp
   scoredChunks.sort((a, b) => b.sim - a.sim);
 
+  // Xây dựng map docId -> effective_status để tra cứu nhanh
+  const allDocs = getAllDocuments();
+  const statusMap = new Map<string, string | null>(
+    allDocs.map((d) => [d.id, d.effective_status ?? null])
+  );
+
   return scoredChunks.slice(0, maxChunks).map(({ chunk, sim }) => ({
     chunkId: chunk.chunkId,
     documentId: chunk.documentId,
@@ -54,5 +61,6 @@ export async function performSemanticSearch(
     relevanceScore: Math.round(sim * 100 * 10) / 10,
     semanticScore: Math.round(sim * 1000) / 1000,
     matchedKeywords: ["semantic_match"],
+    effectiveStatus: statusMap.get(chunk.documentId) ?? null,
   }));
 }

@@ -94,7 +94,7 @@ export default function RegisterForm() {
         router.push("/ask");
         router.refresh();
       }, 1000);
-    } catch (err: any) {
+    } catch {
       setServerError("Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng.");
       setIsSubmitting(false);
     }

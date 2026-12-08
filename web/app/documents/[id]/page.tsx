@@ -161,7 +161,7 @@ export default async function DocumentDetailPage({ params }: DocumentDetailPageP
         </div>
 
         {/* CỘT PHẢI (RIGHT SIDEBAR) - 4 cột */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto pr-1">
           {/* Card 1: Nguồn văn bản & Hành động tải gốc */}
           <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
             <h3 className="font-bold text-sm text-slate-900 uppercase tracking-wider">

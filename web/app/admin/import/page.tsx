@@ -10,9 +10,9 @@ export default function AdminImportPage() {
   const [activeMainTab, setActiveMainTab] = useState<"upload" | "crawler" | "queue">("upload");
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="flex-1 min-h-0 flex flex-col gap-5 max-w-6xl w-full mx-auto lg:overflow-hidden">
       {/* 1. Header Trang */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
             Nhập tài liệu &amp; Bóc tách tri thức
@@ -69,8 +69,10 @@ export default function AdminImportPage() {
         </div>
       </div>
 
-      {/* 2. Hướng dẫn & Quy định */}
-      <div className="bg-blue-50/50 border border-blue-100 rounded-2xl p-4 text-xs text-blue-900 flex items-start gap-3">
+      {/* 2. Khu vực nội dung cuộn độc lập */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-6 pr-1">
+        {/* Hướng dẫn & Quy định */}
+        <div className="bg-blue-50/50 border border-blue-100 rounded-2xl p-4 text-xs text-blue-900 flex items-start gap-3">
         <div className="w-6 h-6 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0 mt-0.5">
           ℹ️
         </div>
@@ -93,6 +95,7 @@ export default function AdminImportPage() {
       ) : (
         <ImportQueue />
       )}
+      </div>
     </div>
   );
 }

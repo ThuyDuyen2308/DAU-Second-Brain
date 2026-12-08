@@ -1,19 +1,18 @@
 // app/admin/documents/[id]/page.tsx
+// force-dynamic: đọc documents.json mới nhất mỗi lần request,
+// tránh hiển thị trạng thái cũ (stale) sau khi Admin chỉnh sửa hiệu lực.
+export const dynamic = "force-dynamic";
+
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getDocumentById, getAllDocuments } from "@/lib/documents";
+import { getDocumentById } from "@/lib/documents";
 import { createChunksFromDocuments } from "@/lib/ai/chunking";
 import StatusBadge from "@/components/StatusBadge";
 import type { Metadata } from "next";
 
 interface AdminDocDetailProps {
   params: Promise<{ id: string }>;
-}
-
-export async function generateStaticParams() {
-  const docs = getAllDocuments();
-  return docs.map((doc) => ({ id: doc.id }));
 }
 
 export async function generateMetadata({ params }: AdminDocDetailProps): Promise<Metadata> {

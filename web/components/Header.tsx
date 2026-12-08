@@ -31,7 +31,7 @@ export default function Header() {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout?scope=student", { method: "POST" });
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("dau_session_token");
         sessionStorage.removeItem("dau_session_role");

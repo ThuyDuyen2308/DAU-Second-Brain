@@ -39,6 +39,7 @@ def main():
     parser.add_argument("--known-checksums", type=str, default="", help="Chuỗi JSON mảng SHA-256 đã có")
     parser.add_argument("--known-urls", type=str, default="", help="Chuỗi JSON mảng URL chi tiết đã có")
     parser.add_argument("--output-json", type=str, default="", help="Đường dẫn lưu kết quả JSON ra file")
+    parser.add_argument("--cookie", type=str, default="", help="Chuỗi Cookie phiên đăng nhập DAU")
 
     args = parser.parse_args()
 
@@ -60,7 +61,18 @@ def main():
         except Exception:
             pass
 
+    cookie_str = args.cookie.strip() if args.cookie else None
+    if cookie_str:
+        try:
+            from crawler.config import CRAWLER_DIR
+            cookie_file = CRAWLER_DIR / "cookies.txt"
+            with open(cookie_file, "w", encoding="utf-8") as f:
+                f.write(cookie_str)
+        except Exception:
+            pass
+
     crawler = DAUCrawler(
+        cookie_string=cookie_str,
         delay=args.delay_ms / 1000.0,
         timeout=args.timeout_ms / 1000.0,
         source_url=args.source_url

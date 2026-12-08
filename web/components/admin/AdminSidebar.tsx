@@ -34,7 +34,7 @@ export default function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
   const handleLogout = async () => {
     try {
       setLoggingOut(true);
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout?scope=admin", { method: "POST" });
       // Xóa token tab-isolated để tránh stale session
       sessionStorage.removeItem("dau_session_token");
       sessionStorage.removeItem("dau_session_role");
@@ -123,8 +123,8 @@ export default function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
     },
   ];
 
-  const displayName = currentUser?.name || "Admin DAU";
-  const displayEmail = currentUser?.email || "admin@dau.edu.vn";
+  const displayName = currentUser?.name || "Quản trị viên";
+  const displayEmail = currentUser?.email || "";
   const initials = displayName
     .split(" ")
     .map((n) => n[0])
@@ -135,7 +135,7 @@ export default function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
   const sidebarContent = (
     <div className="flex flex-col h-full bg-slate-900 text-slate-300">
       {/* Brand Header */}
-      <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+      <div className="shrink-0 p-5 border-b border-slate-800 flex items-center justify-between">
         <Link href="/admin" className="flex items-center gap-3 group focus:outline-none" onClick={onClose}>
           <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-base shadow-xs group-hover:bg-blue-500 transition-colors">
             <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -164,7 +164,7 @@ export default function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
       </div>
 
       {/* Navigation Sections */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-6">
         {navSections.map((section, sIdx) => (
           <div key={sIdx} className="space-y-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 block">
@@ -198,7 +198,7 @@ export default function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
       </div>
 
       {/* Admin User Profile footer with real Logout button */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/50">
+      <div className="shrink-0 p-4 border-t border-slate-800 bg-slate-950/50">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold text-xs flex-shrink-0">

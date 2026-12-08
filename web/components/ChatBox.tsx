@@ -31,6 +31,12 @@ function friendlyModelLabel(modelUsed?: string): string {
   return "Trợ lý trích xuất văn bản DAU";
 }
 
+let chatMsgCounter = 0;
+function nextMsgId(prefix: string): string {
+  chatMsgCounter += 1;
+  return `${prefix}-${Date.now()}-${chatMsgCounter}`;
+}
+
 export default function ChatBox() {
   const [inputQuestion, setInputQuestion] = useState("");
   const [inputError, setInputError] = useState("");
@@ -55,7 +61,7 @@ export default function ChatBox() {
     setInputError("");
 
     const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: nextMsgId("u"),
       role: "user",
       text: q,
     };
@@ -88,7 +94,7 @@ export default function ChatBox() {
       const data: AskResponse = await res.json();
 
       const aiMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
+        id: nextMsgId("a"),
         role: "assistant",
         text: data.answer,
         sources: data.sources,
@@ -102,7 +108,7 @@ export default function ChatBox() {
           ? err.message
           : "Không thể kết nối với trợ lý AI lúc này. Vui lòng thử lại sau.";
       const errorMsg: ChatMessage = {
-        id: `err-${Date.now()}`,
+        id: nextMsgId("err"),
         role: "error",
         text: message,
         retryQuestion: q,

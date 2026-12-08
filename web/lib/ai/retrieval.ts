@@ -52,7 +52,15 @@ const COMPOUND_PHRASES = [
   "chính sách",
   "hộp thư",
   "email",
-  "đối tượng"
+  "đối tượng",
+  "tặng áo",
+  "áo hoodie",
+  "sốt xuất huyết",
+  "kỷ niệm",
+  "việc làm",
+  "trao bằng",
+  "lịch nghỉ",
+  "rèn luyện"
 ];
 
 const DOMAIN_CORE_WORDS = new Set([
@@ -61,17 +69,44 @@ const DOMAIN_CORE_WORDS = new Set([
   "sinh viên", "học kỳ", "khoa", "ngành", "lớp", "học phần", "miễn giảm",
   "chính sách", "hộp thư", "email", "học bổng", "tuyển sinh", "quy định",
   "thông báo", "quy chế", "đào tạo", "hiệu trưởng", "văn bằng", "thời hạn",
-  "hạn nộp", "nộp", "bài thi", "toán học", "lệ phí", "chuẩn đầu ra", "xét tuyển"
+  "hạn nộp", "nộp", "bài thi", "toán học", "lệ phí", "chuẩn đầu ra", "xét tuyển",
+  "tặng áo", "áo hoodie", "hoodie", "kỷ niệm", "sốt xuất huyết", "việc làm",
+  "trao bằng", "lịch nghỉ", "rèn luyện"
 ]);
+
+const COMMON_TYPOS: Record<string, string> = {
+  "khúc khảo": "phúc khảo",
+  "khuc khao": "phúc khảo",
+  "phuc khao": "phúc khảo",
+  "hoc phi": "học phí",
+  "khao sat": "khảo sát",
+  "chuan dau ra": "chuẩn đầu ra",
+  "ngoai ngu": "ngoại ngữ",
+  "tin hoc": "tin học",
+  "bao hiem": "bảo hiểm",
+  "hoc lai": "học lại",
+  "hoc cai thien": "học cải thiện",
+  "tot nghiep": "tốt nghiệp",
+  "mien giam": "miễn giảm",
+  "chinh sach": "chính sách",
+  "hop thu": "hộp thư",
+};
 
 /**
  * Chuẩn hóa và tách các từ khóa quan trọng từ câu hỏi
  */
 export function extractKeywords(question: string): string[] {
-  const normalized = question
+  let normalized = question
     .toLowerCase()
     .replace(/[.,?!:;()\[\]"'/\\-]/g, " ")
     .trim();
+
+  // Khắc phục lỗi gõ phím / gõ không dấu các thuật ngữ nghiệp vụ DAU
+  for (const [typo, replacement] of Object.entries(COMMON_TYPOS)) {
+    if (normalized.includes(typo)) {
+      normalized = normalized.split(typo).join(replacement);
+    }
+  }
 
   const words = normalized.split(/\s+/).filter(Boolean);
   const keywords: string[] = [];
@@ -124,12 +159,24 @@ export function extractKeywords(question: string): string[] {
   }
 
   // GATING CHỐNG HALLUCINATION NGOÀI MIỀN DAU:
-  // Nếu câu hỏi không chứa bất kỳ cụm từ ghép nào, không chứa số hiệu/năm học,
-  // và không chứa bất kỳ từ khóa cốt lõi nào của miền DAU -> coi như câu hỏi ngoài phạm vi.
-  const hasDomainSignal =
+  // Chấp nhận nếu có cụm từ ghép, số hiệu, từ khóa cốt lõi DAU,
+  // HOẶC khớp trực tiếp với tiêu đề văn bản thực tế đang có trong kho tài liệu DAU.
+  let hasDomainSignal =
     foundCompounds.length > 0 ||
     Boolean(docNumMatches && docNumMatches.length > 0) ||
     keywords.some((k) => DOMAIN_CORE_WORDS.has(k) || Array.from(DOMAIN_CORE_WORDS).some((dc) => k.includes(dc)));
+
+  if (!hasDomainSignal && keywords.length > 0) {
+    const allDocs = getAllDocuments();
+    const meaningfulWords = words.filter((w) => w.length >= 2 && !VI_STOPWORDS.has(w));
+    const phraseQuery = meaningfulWords.join(" ");
+    hasDomainSignal = allDocs.some((doc) => {
+      const titleLower = (doc.title || "").toLowerCase();
+      // Khớp cụm liên tiếp (vd: "tặng áo", "sốt xuất huyết") hoặc mọi từ khóa đều nằm trong cùng 1 tiêu đề
+      if (phraseQuery.length >= 4 && titleLower.includes(phraseQuery)) return true;
+      return meaningfulWords.length >= 2 && meaningfulWords.every((mw) => titleLower.includes(mw));
+    });
+  }
 
   if (!hasDomainSignal) {
     return [];
@@ -320,6 +367,7 @@ export function retrieveRelevantChunks(
             text: pageText,
             relevanceScore: score,
             matchedKeywords,
+            effectiveStatus: doc.effective_status ?? null,
           });
         }
       }
@@ -343,8 +391,19 @@ export function retrieveRelevantChunks(
           text: doc.content,
           relevanceScore: score,
           matchedKeywords,
+          effectiveStatus: doc.effective_status ?? null,
         });
       }
+    }
+  }
+
+  // Tính điểm cuối: ưu tiên active (+15), phạt hết hiệu lực (-10)
+  const NON_ACTIVE_STATUSES = new Set(["expired", "replaced", "deadline_passed"]);
+  for (const chunk of chunks) {
+    if (chunk.effectiveStatus === "active") {
+      chunk.relevanceScore += 15;
+    } else if (chunk.effectiveStatus && NON_ACTIVE_STATUSES.has(chunk.effectiveStatus)) {
+      chunk.relevanceScore -= 10;
     }
   }
 

@@ -36,6 +36,8 @@ export interface RetrievedChunk {
   semanticScore?: number;
   finalScore?: number;
   chunkId?: string;
+  /** Tình trạng hiệu lực của văn bản nguồn (active/expired/replaced/deadline_passed/unverified) */
+  effectiveStatus?: string | null;
 }
 
 export interface EmbeddedChunkItem {

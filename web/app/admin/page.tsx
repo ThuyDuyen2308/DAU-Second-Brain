@@ -29,9 +29,11 @@ export default async function AdminDashboardPage() {
   let processedCount = 0;
   let failedCount = 0;
   let recentImports: any[] = [];
+  let totalQueries = 0;
+  let recentQueries: any[] = [];
 
   try {
-    const [pending, processing, processed, failed, imports] = await Promise.all([
+    const [pending, processing, processed, failed, imports, queryCount, queries] = await Promise.all([
       prisma.importedDocument.count({ where: { status: "PENDING" } }),
       prisma.importedDocument.count({ where: { status: "PROCESSING" } }),
       prisma.importedDocument.count({ where: { status: "PROCESSED" } }),
@@ -49,6 +51,20 @@ export default async function AdminDashboardPage() {
           createdAt: true,
         },
       }),
+      prisma.queryLog.count(),
+      prisma.queryLog.findMany({
+        take: 5,
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          question: true,
+          status: true,
+          sourcesCount: true,
+          modelUsed: true,
+          durationMs: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
     pendingCount = pending;
@@ -56,8 +72,10 @@ export default async function AdminDashboardPage() {
     processedCount = processed;
     failedCount = failed;
     recentImports = imports;
+    totalQueries = queryCount;
+    recentQueries = queries;
   } catch (dbErr) {
-    console.warn("[AdminDashboard] Không thể truy vấn bảng imported_documents:", dbErr);
+    console.warn("[AdminDashboard] Không thể truy vấn PostgreSQL:", dbErr);
   }
 
   const getImportBadge = (status: string) => {
@@ -80,9 +98,9 @@ export default async function AdminDashboardPage() {
   };
 
   return (
-    <div className="space-y-7">
+    <div className="flex-1 min-h-0 flex flex-col gap-6 lg:overflow-hidden">
       {/* 1. Header Trang & Thao tác nhanh */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+      <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-200">
         <div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
             Tổng quan kho tri thức
@@ -126,8 +144,10 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 2. 4 Thẻ KPI nghiệp vụ thực tế */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. Nội dung tổng quan có thể cuộn độc lập */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-7 pr-1">
+        {/* 2. 4 Thẻ KPI nghiệp vụ thực tế */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* KPI 1: Đã công bố */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
           <div className="flex items-center justify-between">
@@ -392,6 +412,68 @@ export default async function AdminDashboardPage() {
             ))}
           </div>
         </div>
+      </div>
+
+      {/* 5. Nhật ký truy vấn hỏi đáp gần đây từ DB thật */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <span>💬 Lịch sử hỏi đáp thời gian thực</span>
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                PostgreSQL ({totalQueries})
+              </span>
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Nhật ký câu hỏi người dùng đặt qua hệ thống RAG
+            </p>
+          </div>
+          <Link href="/admin/questions" className="text-xs font-bold text-blue-600 hover:underline">
+            Xem toàn bộ ({totalQueries}) →
+          </Link>
+        </div>
+
+        {recentQueries.length === 0 ? (
+          <div className="py-6 text-center text-xs text-slate-400">
+            Chưa có câu hỏi nào được ghi nhận trong cơ sở dữ liệu.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 text-xs">
+            {recentQueries.map((q) => (
+              <div key={q.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="truncate min-w-0 flex-1">
+                  <span className="font-semibold text-slate-800 block truncate">
+                    {q.question}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    {new Date(q.createdAt).toLocaleString("vi-VN")} • {q.sourcesCount} nguồn trích dẫn
+                    {q.durationMs ? ` • ${q.durationMs}ms` : ""}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100 hidden sm:inline-block">
+                    {q.modelUsed ?? "—"}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      q.status === "success"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-amber-50 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        q.status === "success" ? "bg-emerald-500" : "bg-amber-500"
+                      }`}
+                    />
+                    {q.status === "success" ? "Thành công" : "Từ chối"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       </div>
     </div>
   );

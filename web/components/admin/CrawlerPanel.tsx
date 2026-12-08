@@ -37,15 +37,17 @@ interface CrawlJobData {
   createdAt: string;
 }
 
+const DEFAULT_SOURCE_URL = "https://sinhvien.dau.edu.vn/sinh-vien-tin-tuc-thong-bao.html";
+
 export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () => void }) {
   const [maxPages, setMaxPages] = useState<number>(3);
   const [dryRun, setDryRun] = useState<boolean>(false);
-  const [customUrl, setCustomUrl] = useState<string>("");
+  const [customUrl, setCustomUrl] = useState<string>(DEFAULT_SOURCE_URL);
+  const [cookieInput, setCookieInput] = useState<string>("");
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [currentJob, setCurrentJob] = useState<CrawlJobData | null>(null);
-  const [recentJobs, setRecentJobs] = useState<CrawlJobData[]>([]);
   const [filterType, setFilterType] = useState<"ALL" | "NEW" | "EXACT_DUPLICATE" | "LIKELY_DUPLICATE">("ALL");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -60,7 +62,6 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
       if (res.ok) {
         const data = await res.json();
         if (data.jobs && data.jobs.length > 0) {
-          setRecentJobs(data.jobs);
           setCurrentJob(data.jobs[0]);
         }
       }
@@ -74,6 +75,11 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
     setIsLoading(true);
     setErrorMsg(null);
 
+    let targetUrl = customUrl.trim() || DEFAULT_SOURCE_URL;
+    if (targetUrl && !targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
+      targetUrl = "https://" + targetUrl;
+    }
+
     try {
       const res = await fetch("/api/admin/crawler/run", {
         method: "POST",
@@ -81,7 +87,8 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
         body: JSON.stringify({
           maxPages,
           dryRun,
-          sourceUrl: customUrl.trim() || undefined,
+          sourceUrl: targetUrl,
+          cookieString: cookieInput.trim() || undefined,
         }),
       });
 
@@ -95,8 +102,8 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
       if (onQueueUpdated) {
         onQueueUpdated();
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || "Đã xảy ra lỗi khi thực thi crawler.");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Đã xảy ra lỗi khi thực thi crawler.");
     } finally {
       setIsLoading(false);
     }
@@ -153,18 +160,50 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
 
         <form onSubmit={handleStartCrawl} className="mt-5 space-y-4">
           {showAdvanced && (
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  URL nguồn quét tùy chỉnh (Mặc định: Cổng thông báo DAU)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    URL nguồn thông báo DAU (Đã điền sẵn mặc định, không bắt buộc sửa):
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCustomUrl(DEFAULT_SOURCE_URL)}
+                    className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold cursor-pointer"
+                  >
+                    ↺ Khôi phục mặc định
+                  </button>
+                </div>
                 <input
-                  type="url"
-                  placeholder="https://sinhvien.dau.edu.vn/sinh-vien/dm-tin/thong-bao.html"
+                  type="text"
+                  placeholder={DEFAULT_SOURCE_URL}
                   value={customUrl}
                   onChange={(e) => setCustomUrl(e.target.value)}
-                  className="w-full text-xs px-3 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full text-xs px-3 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  ✓ Cổng thông báo mặc định: <code>{DEFAULT_SOURCE_URL}</code>. Bạn chỉ cần dán Cookie ở ô dưới mà không cần gõ URL.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Cookie phiên sinhvien.dau.edu.vn (Cung cấp khi cổng DAU yêu cầu đăng nhập)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ví dụ: ASC.AUTH=...; ASP.NET_SessionId=..."
+                  value={cookieInput}
+                  onChange={(e) => setCookieInput(e.target.value)}
+                  className="w-full text-xs px-3 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  💡 <strong>Cách lấy Cookie:</strong> Đăng nhập{" "}
+                  <a href="https://sinhvien.dau.edu.vn" target="_blank" rel="noreferrer" className="text-blue-600 underline font-medium">
+                    sinhvien.dau.edu.vn
+                  </a>{" "}
+                  trên trình duyệt &rarr; Nhấn F12 &rarr; Vào tab Network (hoặc Application &rarr; Cookies) &rarr; Sao chép giá trị Cookie và dán vào đây để cấp phiên quét tự động.
+                </p>
               </div>
             </div>
           )}
@@ -240,11 +279,24 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
       {currentJob?.status === "AUTH_REQUIRED" && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-xs text-amber-900 flex items-start gap-3">
           <span className="text-xl">🔒</span>
-          <div className="space-y-1">
+          <div className="space-y-2 flex-1">
             <h4 className="font-bold text-amber-950 text-sm">Nguồn yêu cầu xác thực người dùng (AUTH_REQUIRED)</h4>
             <p className="leading-relaxed">
-              Cổng thông tin DAU hiện đang chuyển hướng yêu cầu đăng nhập. Crawler tuân thủ nghiêm ngặt nguyên tắc bảo mật và không bypass trái phép. Admin có thể bổ sung file tài liệu thủ công tại tab <strong>Tải lên tài liệu</strong>.
+              Cổng thông tin sinh viên DAU (<code>sinhvien.dau.edu.vn</code>) hiện đang chuyển hướng yêu cầu đăng nhập do phiên làm việc của tài khoản đã hết hạn hoặc chưa có Cookie xác thực. Crawler tuân thủ nghiêm ngặt nguyên tắc bảo mật và không bypass trái phép.
             </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdvanced(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold transition-colors cursor-pointer text-xs flex items-center gap-1.5 shadow-xs"
+              >
+                <span>🔑</span>
+                <span>Nhập Cookie phiên mới trong Cấu hình nâng cao</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -373,10 +425,10 @@ export default function CrawlerPanel({ onQueueUpdated }: { onQueueUpdated?: () =
           </div>
 
           {/* Bảng dữ liệu */}
-          <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+          <div className="max-h-[55vh] overflow-auto border border-slate-200 rounded-2xl">
             <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+              <thead className="sticky top-0 z-10 bg-slate-50">
+                <tr className="border-b border-slate-200 text-slate-600 font-bold">
                   <th className="py-3 px-4">STT</th>
                   <th className="py-3 px-4">Tiêu đề &amp; Số hiệu</th>
                   <th className="py-3 px-4">Ngày đăng</th>

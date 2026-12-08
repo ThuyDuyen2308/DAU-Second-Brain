@@ -1,7 +1,6 @@
 // web/lib/crawler/index.ts
 import { spawn } from "child_process";
 import path from "path";
-import fs from "fs";
 import { prisma } from "@/lib/db";
 import { CrawlStatus, SourceType } from "@prisma/client";
 
@@ -9,6 +8,7 @@ export interface CrawlJobOptions {
   maxPages?: number;
   dryRun?: boolean;
   sourceUrl?: string;
+  cookieString?: string;
   userId: string;
 }
 
@@ -112,6 +112,10 @@ export async function executeCrawlJob(options: CrawlJobOptions) {
 
   if (knownUrls.length > 0) {
     args.push("--known-urls", JSON.stringify(knownUrls.slice(0, 500)));
+  }
+
+  if (options.cookieString && options.cookieString.trim()) {
+    args.push("--cookie", options.cookieString.trim());
   }
 
   try {

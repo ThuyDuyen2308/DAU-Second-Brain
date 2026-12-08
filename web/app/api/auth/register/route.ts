@@ -96,6 +96,21 @@ export async function POST(req: NextRequest) {
     // 8. Tạo session token có chữ ký HMAC an toàn server-side
     const token = await createSessionToken(authenticatedUser);
 
+    // Lưu session vào DB để hỗ trợ thu hồi phiên (Session Revocation)
+    try {
+      const crypto = require("crypto");
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      await prisma.session.create({
+        data: {
+          userId: newUser.id,
+          tokenHash,
+          expiresAt: new Date(Date.now() + AUTH_CONFIG.sessionMaxAge * 1000),
+        },
+      });
+    } catch (sessError) {
+      console.warn("[Register API] Không thể lưu session vào database:", sessError);
+    }
+
     const response = NextResponse.json(
       {
         success: true,

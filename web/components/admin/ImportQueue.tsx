@@ -64,6 +64,9 @@ export default function ImportQueue() {
   });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("ALL");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [totalItems, setTotalItems] = useState<number>(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [batchSize, setBatchSize] = useState<number>(20);
@@ -95,20 +98,32 @@ export default function ImportQueue() {
     async (isBackground = false) => {
       if (!isBackground) setLoading(true);
       try {
-        const url = activeTab === "ALL" ? "/api/admin/import" : `/api/admin/import?status=${activeTab}`;
-        const res = await fetch(url);
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          limit: "100",
+        });
+        if (activeTab !== "ALL") {
+          params.set("status", activeTab);
+        }
+        const res = await fetch(`/api/admin/import?${params.toString()}`);
         const data = await res.json();
         if (data.success) {
           setDocuments(data.documents || []);
           if (data.stats) setStats(data.stats);
+          if (data.pagination) {
+            setTotalPages(Math.max(1, data.pagination.totalPages || 1));
+            setTotalItems(data.pagination.totalItems || 0);
+          }
         }
       } catch (err) {
-        console.error("[fetchQueue Error]", err);
+        if (!isBackground) {
+          console.warn("[fetchQueue Warning]", err);
+        }
       } finally {
         if (!isBackground) setLoading(false);
       }
     },
-    [activeTab]
+    [activeTab, currentPage]
   );
 
   useEffect(() => {
@@ -168,8 +183,9 @@ export default function ImportQueue() {
     let totalProcessed = 0;
     let totalFailed = 0;
     let batchIndex = 0;
+    const attemptedIds: string[] = [];
 
-    while (!stopRequestedRef.current) {
+    while (!stopRequestedRef.current && batchIndex < 100) {
       batchIndex++;
       try {
         const res = await fetch("/api/admin/import/bulk-process", {
@@ -178,6 +194,7 @@ export default function ImportQueue() {
           body: JSON.stringify({
             mode,
             ids: mode === "SELECTED" ? idsToSend : undefined,
+            excludeIds: mode === "RETRY_FAILED" && attemptedIds.length > 0 ? attemptedIds : undefined,
             batchSize,
           }),
         });
@@ -186,6 +203,12 @@ export default function ImportQueue() {
         if (!data.success) {
           alert("Lỗi khi xử lý batch: " + data.error);
           break;
+        }
+
+        if (Array.isArray(data.results)) {
+          for (const r of data.results) {
+            if (r?.id) attemptedIds.push(r.id);
+          }
         }
 
         totalProcessed += data.processedCount || 0;
@@ -201,7 +224,12 @@ export default function ImportQueue() {
 
         await fetchQueue(true);
 
-        if (!data.hasMore || (data.remainingPending === 0 && mode === "ALL_PENDING")) {
+        if (
+          !data.hasMore ||
+          (data.totalInBatch ?? 0) === 0 ||
+          (data.remainingPending === 0 && mode === "ALL_PENDING") ||
+          (mode === "RETRY_FAILED" && totalProcessed + totalFailed >= totalTargetCount)
+        ) {
           break;
         }
 
@@ -386,22 +414,43 @@ export default function ImportQueue() {
     }
   };
 
-  // Publish tất cả đã chọn
+  // Publish tất cả đã chọn (chỉ xử lý các tài liệu ở trạng thái Chờ duyệt - PROCESSED)
   const handleBulkPublish = async () => {
-    const idsToPublish = Array.from(selectedIds);
-    if (!idsToPublish.length) {
-      alert("Vui lòng chọn ít nhất 1 tài liệu ở trạng thái 'Đã bóc tách' để công bố.");
+    const selectedDocs = documents.filter((d) => selectedIds.has(d.id));
+    if (!selectedDocs.length) {
+      alert("Vui lòng chọn ít nhất 1 tài liệu ở trạng thái 'Chờ duyệt' để công bố.");
       return;
     }
-    if (!confirm(`Xác nhận duyệt và công bố ${idsToPublish.length} tài liệu vào kho RAG?`)) return;
+
+    const readyToPublish = selectedDocs.filter((d) => d.status === "PROCESSED");
+    const alreadyPublishedCount = selectedDocs.filter((d) => d.status === "PUBLISHED").length;
+    const otherNotReadyCount = selectedDocs.length - readyToPublish.length - alreadyPublishedCount;
+
+    if (!readyToPublish.length) {
+      alert(
+        alreadyPublishedCount > 0
+          ? `Tất cả ${alreadyPublishedCount} tài liệu bạn chọn đều đã ở trạng thái 'Đã công bố' từ trước. Vui lòng chọn các tài liệu ở trạng thái 'Chờ duyệt'.`
+          : "Không có tài liệu nào ở trạng thái 'Chờ duyệt' (PROCESSED) trong các mục đã chọn."
+      );
+      return;
+    }
+
+    if (
+      !confirm(
+        `Xác nhận duyệt và công bố ${readyToPublish.length} tài liệu 'Chờ duyệt' vào kho RAG?` +
+          (alreadyPublishedCount > 0 ? ` (Tự động bỏ qua ${alreadyPublishedCount} tài liệu đã công bố trước đó)` : "")
+      )
+    ) {
+      return;
+    }
 
     setBulkPublishing(true);
     let successCount = 0;
     let failCount = 0;
 
-    for (const id of idsToPublish) {
+    for (const doc of readyToPublish) {
       try {
-        const res = await fetch(`/api/admin/import/${id}/publish`, { method: "POST" });
+        const res = await fetch(`/api/admin/import/${doc.id}/publish`, { method: "POST" });
         const data = await res.json();
         if (data.success) successCount++;
         else failCount++;
@@ -412,7 +461,11 @@ export default function ImportQueue() {
 
     setBulkPublishing(false);
     setSelectedIds(new Set());
-    alert(`Hoàn tất duyệt hàng loạt: ${successCount} thành công, ${failCount} thất bại.`);
+    const skippedNote =
+      alreadyPublishedCount + otherNotReadyCount > 0
+        ? ` (Đã bỏ qua ${alreadyPublishedCount} mục đã công bố trước đó${otherNotReadyCount > 0 ? ` và ${otherNotReadyCount} mục chưa bóc tách` : ""})`
+        : "";
+    alert(`Hoàn tất duyệt hàng loạt: ${successCount} thành công, ${failCount} thất bại.${skippedNote}`);
     fetchQueue(true);
   };
 
@@ -509,7 +562,11 @@ export default function ImportQueue() {
           <button
             key={tab.key}
             type="button"
-            onClick={() => setActiveTab(tab.key)}
+            onClick={() => {
+              setActiveTab(tab.key);
+              setCurrentPage(1);
+              setSelectedIds(new Set());
+            }}
             className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === tab.key
                 ? "bg-blue-600 text-white shadow-xs"
@@ -712,9 +769,9 @@ export default function ImportQueue() {
             <p className="text-xs text-slate-400">Chưa có tài liệu nào trong danh mục trạng thái này.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[60vh] overflow-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4 w-8">
                     <input
@@ -805,14 +862,18 @@ export default function ImportQueue() {
                         })}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                        {/* Nút Xem preview & Duyệt */}
+                        {/* Nút Xem preview & Duyệt (PROCESSED) hoặc Xem chi tiết (PUBLISHED) */}
                         {(doc.status === "PROCESSED" || doc.status === "PUBLISHED") && (
                           <button
                             type="button"
                             onClick={() => handleOpenInspect(doc.id)}
-                            className="px-2.5 py-1 text-blue-600 hover:bg-blue-50 font-semibold rounded-lg transition-colors cursor-pointer"
+                            className={`px-2.5 py-1 font-semibold rounded-lg transition-colors cursor-pointer ${
+                              doc.status === "PUBLISHED"
+                                ? "text-slate-600 hover:bg-slate-100"
+                                : "text-blue-600 hover:bg-blue-50"
+                            }`}
                           >
-                            Xem &amp; Duyệt
+                            {doc.status === "PUBLISHED" ? "Xem chi tiết" : "Xem & Duyệt"}
                           </button>
                         )}
 
@@ -872,6 +933,41 @@ export default function ImportQueue() {
             </table>
           </div>
         )}
+
+        {/* Thanh phân trang */}
+        {!loading && totalItems > 0 && (
+          <div className="shrink-0 px-4 py-3 bg-slate-50/80 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+            <span>
+              Đang hiển thị <strong>{documents.length}</strong> / <strong>{totalItems}</strong> tài liệu
+              {" • "}
+              Trang <strong>{currentPage}</strong> / <strong>{totalPages}</strong>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => {
+                  setCurrentPage((p) => Math.max(1, p - 1));
+                  setSelectedIds(new Set());
+                }}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-semibold transition-colors cursor-pointer"
+              >
+                ← Trang trước
+              </button>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => {
+                  setCurrentPage((p) => Math.min(totalPages, p + 1));
+                  setSelectedIds(new Set());
+                }}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-semibold transition-colors cursor-pointer"
+              >
+                Trang sau →
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 5. Modal Xem Chi Tiết, Báo Cáo Chất Lượng & Duyệt Metadata */}
@@ -879,7 +975,7 @@ export default function ImportQueue() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div className="shrink-0 p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
                 <h3 className="text-base font-bold text-slate-900 truncate max-w-xl">
                   {inspectDoc.originalName}
@@ -904,7 +1000,7 @@ export default function ImportQueue() {
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6 text-xs">
               {publishMessage && (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 font-medium">
                   {publishMessage}

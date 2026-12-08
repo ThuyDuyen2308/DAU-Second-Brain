@@ -1,26 +1,22 @@
 // app/admin/settings/page.tsx
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { AskResponse } from "@/types/ask";
 
 function SettingsContent() {
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") === "ai" ? "ai" : searchParams.get("tab") === "services" ? "services" : "system";
-
-  const [activeTab, setActiveTab] = useState<"system" | "ai" | "services">(initialTab);
+  const tabParam = searchParams.get("tab");
+  const [customTab, setCustomTab] = useState<"system" | "ai" | "services" | null>(null);
+  const activeTab: "system" | "ai" | "services" =
+    customTab ?? (tabParam === "ai" ? "ai" : tabParam === "services" ? "services" : "system");
+  const setActiveTab = (tab: "system" | "ai" | "services") => setCustomTab(tab);
 
   // State cho Thử nghiệm Pipeline AI
   const [testQuestion, setTestQuestion] = useState("Học phí học kỳ 1 năm học 2026-2027 là bao nhiêu?");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AskResponse | null>(null);
-
-  useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    if (tabParam === "ai") setActiveTab("ai");
-    else if (tabParam === "services") setActiveTab("services");
-  }, [searchParams]);
 
   const sampleQueries = [
     "Học phí học kỳ 1 năm học 2026-2027 là bao nhiêu?",
@@ -49,18 +45,19 @@ function SettingsContent() {
 
       const data: AskResponse = await res.json();
       setResult(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Lỗi test pipeline:", err);
-      alert("Lỗi khi chạy thử nghiệm: " + err.message);
+      const msg = err instanceof Error ? err.message : "Đã xảy ra lỗi không xác định";
+      alert("Lỗi khi chạy thử nghiệm: " + msg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl w-full flex-1 min-h-0 flex flex-col gap-6 lg:overflow-hidden">
       {/* 1. Header Trang & Tab chuyển đổi */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
         <div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
             Cài đặt &amp; Kỹ thuật hệ thống
@@ -111,7 +108,9 @@ function SettingsContent() {
         </div>
       </div>
 
-      {/* 2. TAB 1: THÔNG TIN HỆ THỐNG */}
+      {/* 2. Vùng nội dung Tab cuộn độc lập */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-6 pr-1">
+      {/* TAB 1: THÔNG TIN HỆ THỐNG */}
       {activeTab === "system" && (
         <div className="space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
@@ -266,7 +265,7 @@ function SettingsContent() {
                         </div>
                         <p className="font-semibold text-slate-800 line-clamp-1">{src.title}</p>
                         <p className="text-[11px] text-slate-600 line-clamp-2 italic bg-slate-50 p-2 rounded">
-                          "{src.snippet}"
+                          &ldquo;{src.snippet}&rdquo;
                         </p>
                       </div>
                     ))}
@@ -344,6 +343,7 @@ function SettingsContent() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

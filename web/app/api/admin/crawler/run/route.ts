@@ -48,12 +48,14 @@ export async function POST(req: NextRequest) {
     const maxPages = Math.min(Math.max(parseInt(body.maxPages || "3", 10) || 1, 1), 20);
     const dryRun = !!body.dryRun;
     const sourceUrl = body.sourceUrl ? String(body.sourceUrl).trim() : undefined;
+    const cookieString = body.cookieString ? String(body.cookieString).trim() : undefined;
 
     // 3. Thực thi crawler
     const job = await executeCrawlJob({
       maxPages,
       dryRun,
       sourceUrl,
+      cookieString,
       userId: dbUser.id,
     });
 

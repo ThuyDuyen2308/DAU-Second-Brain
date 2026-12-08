@@ -1,7 +1,7 @@
 // web/app/api/admin/documents/[id]/status/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import { getDocumentById, updateDocumentValidity } from "@/lib/documents";
+import { getDocumentById, updateDocumentValidity, checkDocumentVerificationEligibility } from "@/lib/documents";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +77,18 @@ export async function PATCH(
       return NextResponse.json({ error: "Không tìm thấy văn bản" }, { status: 404 });
     }
 
+    // Kiểm tra điều kiện nghiệp vụ xác minh văn bản
+    const eligibility = checkDocumentVerificationEligibility(existingDoc);
+    if (!eligibility.eligible) {
+      return NextResponse.json(
+        {
+          error: eligibility.reason || "Tài liệu không đủ điều kiện xác minh",
+          warnings: eligibility.warnings,
+        },
+        { status: 422 }
+      );
+    }
+
     const body = await req.json();
     const {
       effective_status,
@@ -114,6 +126,7 @@ export async function PATCH(
       success: true,
       message: "Cập nhật và xác minh tình trạng hiệu lực thành công.",
       document: updatedDoc,
+      warnings: eligibility.warnings,
     });
   } catch (error: any) {
     console.error("[PATCH /api/admin/documents/[id]/status] Lỗi:", error);

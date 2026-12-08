@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { AuthUser } from "@/lib/auth/types";
 import { runRagPipeline } from "@/lib/ai/service";
-import { ChatCitation, ChatMessage, ChatRole } from "@/types/ask";
+import { ChatCitation, ChatMessage } from "@/types/ask";
 
 async function resolveDbUserId(authUser: AuthUser): Promise<string> {
   const byId = await prisma.user.findUnique({ where: { id: authUser.id } });

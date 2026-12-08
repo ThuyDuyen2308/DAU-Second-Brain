@@ -13,7 +13,7 @@ export default function ForbiddenPage() {
   const handleLogout = async () => {
     try {
       setLoggingOut(true);
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout?scope=student", { method: "POST" });
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("dau_session_token");
         sessionStorage.removeItem("dau_session_role");

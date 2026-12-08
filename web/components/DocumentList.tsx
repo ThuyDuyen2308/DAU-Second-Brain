@@ -121,7 +121,7 @@ export default function DocumentList({
             mobileFilterOpen ? "block" : "hidden"
           } lg:col-span-1`}
         >
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm sticky top-24 space-y-6">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm sticky top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto space-y-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -16,7 +16,7 @@ export default function StatusBadge({
   size = "sm",
   className,
 }: StatusBadgeProps) {
-  let label = "Chưa xác minh";
+  let label = "Chưa rõ hiệu lực";
   let colorClass = "bg-amber-50 text-amber-800 border-amber-200/80";
   let dotColor = "bg-amber-500";
 
@@ -38,8 +38,8 @@ export default function StatusBadge({
     label = "Đã bị thay thế";
     colorClass = "bg-slate-100 text-slate-700 border-slate-300/80";
     dotColor = "bg-slate-500";
-  } else if (st === "unverified" || st === "unknown") {
-    label = "Chưa xác minh";
+  } else if (st === "unverified" || st === "unknown" || !st) {
+    label = "Chưa rõ hiệu lực";
     colorClass = "bg-amber-50 text-amber-800 border-amber-200/80";
     dotColor = "bg-amber-500";
   }
@@ -56,7 +56,7 @@ export default function StatusBadge({
         sizeClass,
         className
       )}
-      title={isVerified ? "Đã được Admin xác minh và duyệt căn cứ" : "Trạng thái tự động đề xuất từ nội dung bóc tách"}
+      title={isVerified ? "Tình trạng hiệu lực: Chưa rõ điều khoản cụ thể (Đã được Admin xác minh)" : "Tình trạng hiệu lực: Chưa rõ điều khoản cụ thể (Chờ Admin xác minh)"}
     >
       <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotColor)} />
       <span>{label}</span>

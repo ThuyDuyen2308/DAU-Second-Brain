@@ -248,6 +248,27 @@ def parse_announcement_list(html_content: str, base_url: str = "https://sinhvien
             "source_page": source_page,
         }
 
+    # CHIẾN LƯỢC 0: Cấu trúc trang Tin tức & Thông báo DAU (/sinh-vien-tin-tuc-thong-bao.html)
+    # Gồm các thẻ nổi bật (.item .desc-txt a) và danh sách (ul.page_list_blog li a) trỏ tới /sinh-vien/tin/
+    dau_portal_links = soup.select(".item .desc-txt a[href*='/sinh-vien/tin/'], ul.page_list_blog li a[href*='/sinh-vien/tin/']")
+    if dau_portal_links:
+        for a in dau_portal_links:
+            href = a.get("href", "").strip()
+            if not href or href.startswith("javascript:") or href == "#" or "page=" in href:
+                continue
+            full_url = urljoin(base_url, href)
+            if full_url in seen_urls:
+                continue
+            title = clean_text(a.get_text() or a.get("title", ""))
+            if not is_valid_announcement_item(title, href):
+                continue
+            parent = a.find_parent(class_="item") or a.find_parent("li") or a.find_parent(["div", "article"])
+            date_str = extract_date_from_text(parent.get_text()) if parent else ""
+            seen_urls.add(full_url)
+            results.append(make_item(title, date_str, full_url))
+        if results:
+            return results
+
     # CHIẾN LƯỢC 1: Tìm theo thẻ bảng <table> (Cấu trúc phổ biến của OneUni / ASC)
     tables = soup.find_all("table")
     for table in tables:
@@ -328,7 +349,7 @@ def parse_announcement_list(html_content: str, base_url: str = "https://sinhvien
         return results
 
     # CHIẾN LƯỢC 3: Fallback quét tất cả các liên kết có dạng bài viết / chi tiết
-    detail_patterns = re.compile(r"(chi-tiet|thong-bao|tin-tuc|bai-viet)", re.IGNORECASE)
+    detail_patterns = re.compile(r"(/sinh-vien/tin/|chi-tiet|thong-bao|tin-tuc|bai-viet)", re.IGNORECASE)
     for a in soup.find_all("a", href=True):
         href = a.get("href", "").strip()
         if not href or href.startswith("javascript:") or href == "#":

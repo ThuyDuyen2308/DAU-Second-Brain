@@ -239,6 +239,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const mode = (body.mode || "ALL_PENDING").toUpperCase(); // "ALL_PENDING" | "SELECTED" | "RETRY_FAILED"
     const requestedIds: string[] = Array.isArray(body.ids) ? body.ids : [];
+    const excludeIds: string[] = Array.isArray(body.excludeIds) ? body.excludeIds : [];
     
     // Batch size & Concurrency configurable
     const batchSize = Math.max(1, Math.min(100, parseInt(body.batchSize || "20", 10)));
@@ -269,6 +270,7 @@ export async function POST(req: NextRequest) {
     } else if (mode === "RETRY_FAILED") {
       targetWhere = {
         status: "FAILED",
+        ...(excludeIds.length > 0 ? { id: { notIn: excludeIds } } : {}),
       };
     } else {
       // Mặc định: ALL_PENDING
@@ -323,6 +325,14 @@ export async function POST(req: NextRequest) {
       where: { status: "PENDING" },
     });
 
+    // Tính hasMore chính xác theo từng mode để tránh lặp vô hạn khi retry tài liệu lỗi
+    let hasMore = false;
+    if (mode === "ALL_PENDING") {
+      hasMore = remainingPending > 0 && docsToProcess.length > 0;
+    } else if (mode === "RETRY_FAILED") {
+      hasMore = totalMatching > docsToProcess.length && docsToProcess.length > 0;
+    }
+
     return NextResponse.json({
       success: true,
       message: `Đã xử lý xong batch ${docsToProcess.length} tài liệu: ${successCount} thành công, ${failCount} thất bại.`,
@@ -332,7 +342,7 @@ export async function POST(req: NextRequest) {
       failedCount: failCount,
       totalInBatch: docsToProcess.length,
       remainingPending,
-      hasMore: remainingPending > 0,
+      hasMore,
       results: batchResults,
     });
   } catch (error: any) {
